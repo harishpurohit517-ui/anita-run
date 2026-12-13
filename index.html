@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ANITA RUN - 3D Endless Runner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #1a1025;
+        }
+        .game-title {
+            font-family: 'Fredoka', sans-serif;
+            text-shadow: 0 6px 0 #991b1b, 0 12px 24px rgba(0, 0, 0, 0.5);
+        }
+        .btn-arcade {
+            font-family: 'Fredoka', sans-serif;
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+            box-shadow: 0 6px 0 #9a3412, 0 12px 20px rgba(0, 0, 0, 0.35);
+        }
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #9a3412, 0 4px 10px rgba(0, 0, 0, 0.35);
+        }
+        #game-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        @keyframes pulseWarning {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 0.7; }
+        }
+        .danger-vignette {
+            box-shadow: inset 0 0 85px rgba(220, 38, 38, 0.85);
+            animation: pulseWarning 0.8s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Game Canvas Container -->
+    <div id="game-container"></div>
+
+    <!-- Danger Vignette Overlay when Anita is close -->
+    <div id="danger-overlay" class="pointer-events-none fixed inset-0 z-10 hidden danger-vignette"></div>
+
+    <!-- Live HUD -->
+    <div id="hud" class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-start justify-between p-4 sm:p-6 hidden">
+        <!-- Score & Multiplier -->
+        <div class="flex flex-col gap-2">
+            <div class="rounded-2xl bg-slate-900/75 px-4 py-2 backdrop-blur-md border border-white/15 shadow-lg">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Score</div>
+                <div id="score-display" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">000000</div>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="rounded-xl bg-slate-900/75 px-3 py-1.5 backdrop-blur-md border border-white/15 flex items-center gap-2 shadow">
+                    <span class="inline-block h-4 w-4 rounded-full bg-amber-400 border-2 border-amber-200 shadow-inner"></span>
+                    <span id="coin-display" class="text-sm sm:text-base font-bold text-amber-300 tabular-nums">0</span>
+                </div>
+                <div class="rounded-xl bg-slate-900/75 px-3 py-1.5 backdrop-blur-md border border-white/15 text-xs font-bold text-slate-300 shadow">
+                    SPEED: <span id="speed-display" class="text-emerald-400 tabular-nums">27</span>
+                </div>
+                <div class="rounded-xl bg-slate-900/75 px-3 py-1.5 backdrop-blur-md border border-white/15 text-xs font-bold text-slate-300 shadow">
+                    BEST: <span id="hud-best" class="text-white">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Audio Controls -->
+        <div class="pointer-events-auto flex items-center gap-2">
+            <button id="mute-btn" aria-label="Toggle Sound" class="rounded-2xl bg-slate-900/75 p-3 text-white backdrop-blur-md border border-white/15 hover:bg-slate-800 transition shadow-lg">
+                <svg id="icon-sound-on" class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                </svg>
+                <svg id="icon-sound-off" class="w-6 h-6 text-rose-400 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="start-screen" class="fixed inset-0 z-30 flex flex-col items-center justify-between bg-gradient-to-b from-slate-950/60 via-slate-950/40 to-slate-950/85 p-6 text-center backdrop-blur-[2px]">
+        <div class="mt-4 sm:mt-8">
+            <span class="inline-block rounded-full bg-amber-500/20 border border-amber-400/40 px-4 py-1 text-xs font-extrabold uppercase tracking-widest text-amber-300 mb-3">
+                College Campus Escape
+            </span>
+            <h1 class="game-title text-5xl sm:text-7xl font-bold tracking-tight text-amber-400">
+                ANITA RUN
+            </h1>
+            <p class="mt-2 max-w-md mx-auto text-sm sm:text-base font-medium text-slate-200 drop-shadow">
+                Late for lecture again! Sprint down the street before <span class="text-amber-300 font-bold">Anita</span> in her black saree catches up!
+            </p>
+        </div>
+
+        <!-- Controls Guide Card -->
+        <div class="w-full max-w-md rounded-3xl bg-slate-900/80 border border-white/15 p-5 backdrop-blur-md shadow-2xl">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">How To Play</div>
+            <div class="grid grid-cols-3 gap-2 text-xs sm:text-sm text-white font-semibold">
+                <div class="rounded-2xl bg-white/5 p-3 border border-white/10 flex flex-col items-center gap-1">
+                    <span class="text-lg">⬅️ ➡️</span>
+                    <span>Dodge Lanes</span>
+                    <span class="text-[10px] text-slate-400">A / D or Swipe</span>
+                </div>
+                <div class="rounded-2xl bg-white/5 p-3 border border-white/10 flex flex-col items-center gap-1">
+                    <span class="text-lg">⬆️</span>
+                    <span>Jump Hurdles</span>
+                    <span class="text-[10px] text-slate-400">W / Space / Up</span>
+                </div>
+                <div class="rounded-2xl bg-white/5 p-3 border border-white/10 flex flex-col items-center gap-1">
+                    <span class="text-lg">⬇️</span>
+                    <span>Slide Under</span>
+                    <span class="text-[10px] text-slate-400">S / Down</span>
+                </div>
+            </div>
+            <div class="mt-4 text-xs text-amber-300/90 font-semibold">
+                High Score: <span id="start-high-score" class="font-extrabold text-white">0</span>
+            </div>
+        </div>
+
+        <!-- Play Button -->
+        <div class="mb-6 sm:mb-10 w-full max-w-xs">
+            <button id="play-btn" class="btn-arcade w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-4 px-8 text-2xl font-bold tracking-wide text-slate-950 hover:brightness-105 cursor-pointer">
+                TAP TO RUN!
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-screen" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-6 backdrop-blur-sm hidden">
+        <div class="w-full max-w-sm rounded-3xl bg-slate-900 border-2 border-amber-500/40 p-6 sm:p-8 text-center shadow-2xl">
+            <div class="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-500/20 border border-rose-500/40 text-3xl mb-3">
+                🥻
+            </div>
+            <h2 class="game-title text-3xl sm:text-4xl font-bold text-rose-400">CAUGHT BY ANITA!</h2>
+            <p id="gameover-reason" class="mt-1 text-sm text-slate-300 font-medium">
+                "Where do you think you're running?!"
+            </p>
+
+            <div class="my-6 grid grid-cols-2 gap-3">
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+                    <div class="text-[11px] font-bold uppercase text-slate-400">Final Score</div>
+                    <div id="final-score" class="text-2xl font-extrabold text-white tabular-nums mt-0.5">0</div>
+                </div>
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+                    <div class="text-[11px] font-bold uppercase text-slate-400">Coins</div>
+                    <div id="final-coins" class="text-2xl font-extrabold text-amber-400 tabular-nums mt-0.5">0</div>
+                </div>
+                <div class="col-span-2 rounded-2xl bg-amber-500/10 border border-amber-400/30 p-3 flex items-center justify-between px-5">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Best Score</span>
+                    <span id="final-best" class="text-xl font-extrabold text-white tabular-nums">0</span>
+                </div>
+            </div>
+
+            <button id="restart-btn" class="btn-arcade w-full rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 py-4 px-6 text-xl font-bold text-slate-950 hover:brightness-105 cursor-pointer">
+                RUN AGAIN
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. WEB AUDIO SYNTHESIZER (Zero External Assets)
+        // ==========================================
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playWhoosh() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            }
+
+            playJump() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(260, now);
+                osc.frequency.exponentialRampToValueAtTime(680, now + 0.22);
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            }
+
+            playSlide() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(340, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.22);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            }
+
+            playCoin() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(987.77, now); // B5
+                osc.frequency.setValueAtTime(1318.51, now + 0.06); // E6
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            playStumble() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.linearRampToValueAtTime(85, now + 0.28);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+
+            playCaught() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [440, 392, 349.23, 261.63];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+                    gain.gain.setValueAtTime(0.18, now + idx * 0.11);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.22);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.11);
+                    osc.stop(now + idx * 0.11 + 0.22);
+                });
+            }
+
+            playStep(pitchOffset = 0) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(115 + pitchOffset, now);
+                osc.frequency.exponentialRampToValueAtTime(48, now + 0.055);
+                gain.gain.setValueAtTime(0.065, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        // ==========================================
+        // 2. GAME CONFIGURATION & STATE
+        // ==========================================
+        const LANE_WIDTH = 3.2;
+        const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+        const GRAVITY = -46;
+        const JUMP_VELOCITY = 17.8;
+        const SLIDE_DURATION = 0.62;
+
+        const state = {
+            mode: 'START', // 'START' | 'PLAYING' | 'GAMEOVER'
+            score: 0,
+            coins: 0,
+            highScore: Number(localStorage.getItem('anita_run_best') || 0),
+            speed: 27,
+            baseSpeed: 27,
+            maxSpeed: 64,
+            currentLane: 1, // 0 = Left, 1 = Center, 2 = Right
+            targetX: 0,
+            playerY: 0,
+            velocityY: 0,
+            isJumping: false,
+            isSliding: false,
+            slideTimer: 0,
+            anitaDistance: 4.1, // Z offset behind player
+            anitaCloseTimer: 0,
+            timeSinceCoin: 0,
+            cameraShake: 0,
+            runCycle: 0,
+            prevCycleSign: 1,
+            anitaJumpY: 0
+        };
+
+        // DOM Elements
+        const container = document.getElementById('game-container');
+        const hud = document.getElementById('hud');
+        const scoreDisplay = document.getElementById('score-display');
+        const coinDisplay = document.getElementById('coin-display');
+        const speedDisplay = document.getElementById('speed-display');
+        const hudBest = document.getElementById('hud-best');
+        const startScreen = document.getElementById('start-screen');
+        const startHighScore = document.getElementById('start-high-score');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const finalScoreEl = document.getElementById('final-score');
+        const finalCoinsEl = document.getElementById('final-coins');
+        const finalBestEl = document.getElementById('final-best');
+        const gameoverReasonEl = document.getElementById('gameover-reason');
+        const dangerOverlay = document.getElementById('danger-overlay');
+
+        startHighScore.textContent = Math.floor(state.highScore);
+        hudBest.textContent = Math.floor(state.highScore);
+
+        // ==========================================
+        // 3. THREE.JS SCENE, LIGHTING & CAMERA
+        // ==========================================
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf97316);
+        scene.fog = new THREE.FogExp2(0xfb923c, 0.0115);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 160);
+        camera.position.set(0, 5.4, 9.6);
+        camera.lookAt(0, 1.8, -8);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Warm Sunset / Golden Hour Campus Lighting
+        const hemiLight = new THREE.HemisphereLight(0xffedd5, 0x334155, 0.95);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.25);
+        dirLight.position.set(16, 28, 18);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 90;
+        const d = 24;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // Glowing Sunset Sun Disc on Horizon
+        const sunMesh = new THREE.Mesh(
+            new THREE.CircleGeometry(18, 32),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+        );
+        sunMesh.position.set(0, 22, -135);
+        scene.add(sunMesh);
+
+        // ==========================================
+        // 4. 3D CHARACTER MODELS (STUDENT & ANITA)
+        // ==========================================
+        function createStudentCharacter() {
+            const group = new THREE.Group();
+
+            // Materials
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.6 });
+            const shirtMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 }); // Royal blue tee
+            const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }); // Dark denim
+            const bagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });   // Amber backpack
+            const bagAccentMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+
+            // Pivot for body (used for squash/stretch, bounce & slide tilt)
+            const bodyPivot = new THREE.Group();
+            group.add(bodyPivot);
+
+            // Torso Group (for sprint twist & forward lean)
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.y = 1.15;
+            bodyPivot.add(torsoGroup);
+
+            // Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.55), shirtMat);
+            torso.position.y = 0.55;
+            torso.castShadow = true;
+            torsoGroup.add(torso);
+
+            // College Backpack (visible from camera!)
+            const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.88, 0.42), bagMat);
+            backpack.position.set(0, 0.58, 0.42);
+            backpack.castShadow = true;
+            torsoGroup.add(backpack);
+
+            const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.14), bagAccentMat);
+            pocket.position.set(0, 0.38, 0.65);
+            torsoGroup.add(pocket);
+
+            // Head Group (for bobbing & looking slightly back at Anita)
+            const headGroup = new THREE.Group();
+            headGroup.position.y = 1.18;
+            torsoGroup.add(headGroup);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.68, 0.66), skinMat);
+            head.position.y = 0.34;
+            head.castShadow = true;
+            headGroup.add(head);
+
+            // Stylized Hair
+            const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.28, 0.72), hairMat);
+            hairTop.position.set(0, 0.7, -0.02);
+            headGroup.add(hairTop);
+
+            const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.22), hairMat);
+            hairBack.position.set(0, 0.42, 0.28);
+            headGroup.add(hairBack);
+
+            // Articulated Left & Right Arms (Shoulder -> Upper Arm -> Elbow -> Forearm)
+            function buildArticulatedArm(sideX) {
+                const shoulder = new THREE.Group();
+                shoulder.position.set(sideX, 0.98, 0);
+
+                const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), shirtMat);
+                sleeve.position.y = -0.14;
+                sleeve.castShadow = true;
+                shoulder.add(sleeve);
+
+                const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.42, 0.25), skinMat);
+                upperArm.position.y = -0.25;
+                upperArm.castShadow = true;
+                shoulder.add(upperArm);
+
+                const elbow = new THREE.Group();
+                elbow.position.set(0, -0.45, 0);
+                shoulder.add(elbow);
+
+                const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.44, 0.22), skinMat);
+                forearm.position.y = -0.2;
+                forearm.castShadow = true;
+                elbow.add(forearm);
+
+                return { shoulder, elbow };
+            }
+
+            const leftArm = buildArticulatedArm(-0.66);
+            torsoGroup.add(leftArm.shoulder);
+
+            const rightArm = buildArticulatedArm(0.66);
+            torsoGroup.add(rightArm.shoulder);
+
+            // Articulated Left & Right Legs (Hip -> Thigh -> Knee -> Shin & Sneaker)
+            function buildArticulatedLeg(sideX) {
+                const hip = new THREE.Group();
+                hip.position.set(sideX, 1.12, 0);
+
+                const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.4), jeansMat);
+                thigh.position.y = -0.24;
+                thigh.castShadow = true;
+                hip.add(thigh);
+
+                const knee = new THREE.Group();
+                knee.position.set(0, -0.5, 0);
+                hip.add(knee);
+
+                const shin = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.36), jeansMat);
+                shin.position.y = -0.22;
+                shin.castShadow = true;
+                knee.add(shin);
+
+                const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.56), shoeMat);
+                shoe.position.set(0, -0.5, -0.08);
+                shoe.castShadow = true;
+                knee.add(shoe);
+
+                return { hip, knee };
+            }
+
+            const leftLeg = buildArticulatedLeg(-0.26);
+            bodyPivot.add(leftLeg.hip);
+
+            const rightLeg = buildArticulatedLeg(0.26);
+            bodyPivot.add(rightLeg.hip);
+
+            // Ground Contact Shadow Disc
+            const shadowDisc = new THREE.Mesh(
+                new THREE.CircleGeometry(0.85, 20),
+                new THREE.MeshBasicMaterial({ color: 0x09090b, transparent: true, opacity: 0.42 })
+            );
+            shadowDisc.rotation.x = -Math.PI / 2;
+            shadowDisc.position.y = 0.03;
+            group.add(shadowDisc);
+
+            return {
+                group,
+                bodyPivot,
+                torsoGroup,
+                headGroup,
+                leftArm,
+                rightArm,
+                leftLeg,
+                rightLeg,
+                shadowDisc
+            };
+        }
+
+        function createAnitaCharacter() {
+            const group = new THREE.Group();
+
+            // Materials for Anita in her iconic Black Saree with Gold & Crimson Zari border
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xc88860, roughness: 0.55 });
+            const blackSareeMat = new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.45, metalness: 0.1 });
+            const goldBorderMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.65 });
+            const crimsonAccentMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.7 });
+            const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }); // Jasmine gajra
+            const sandalMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 });
+
+            const bodyPivot = new THREE.Group();
+            group.add(bodyPivot);
+
+            // Flowing Black Saree Skirt (Pleated lower drape that sways with strides)
+            const skirtGroup = new THREE.Group();
+            skirtGroup.position.y = 1.45;
+            bodyPivot.add(skirtGroup);
+
+            const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.74, 1.15, 16, 1, true), blackSareeMat);
+            skirt.material.side = THREE.DoubleSide;
+            skirt.position.y = -0.55;
+            skirt.castShadow = true;
+            skirtGroup.add(skirt);
+
+            // Gold Zari Border at bottom hem of saree
+            const bottomBorder = new THREE.Mesh(new THREE.CylinderGeometry(0.71, 0.76, 0.16, 16, 1, true), goldBorderMat);
+            bottomBorder.material.side = THREE.DoubleSide;
+            bottomBorder.position.y = -1.06;
+            skirtGroup.add(bottomBorder);
+
+            // Articulated Legs & Sandals (clearly visible striding beneath the saree hem!)
+            function buildAnitaLeg(sideX) {
+                const hip = new THREE.Group();
+                hip.position.set(sideX, 1.35, 0);
+
+                const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.58, 0.34), blackSareeMat);
+                thigh.position.y = -0.26;
+                thigh.castShadow = true;
+                hip.add(thigh);
+
+                const knee = new THREE.Group();
+                knee.position.set(0, -0.54, 0);
+                hip.add(knee);
+
+                const shin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.54, 0.26), skinMat);
+                shin.position.y = -0.26;
+                shin.castShadow = true;
+                knee.add(shin);
+
+                const anklet = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), goldBorderMat);
+                anklet.position.y = -0.48;
+                knee.add(anklet);
+
+                const sandal = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.52), sandalMat);
+                sandal.position.set(0, -0.56, -0.08);
+                sandal.castShadow = true;
+                knee.add(sandal);
+
+                return { hip, knee };
+            }
+
+            const leftLeg = buildAnitaLeg(-0.24);
+            bodyPivot.add(leftLeg.hip);
+
+            const rightLeg = buildAnitaLeg(0.24);
+            bodyPivot.add(rightLeg.hip);
+
+            // Upper Body / Torso Group
+            const torsoGroup = new THREE.Group();
+            torsoGroup.position.y = 1.45;
+            bodyPivot.add(torsoGroup);
+
+            // Saree Blouse & Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.05, 0.52), blackSareeMat);
+            torso.position.y = 0.52;
+            torso.castShadow = true;
+            torsoGroup.add(torso);
+
+            // Diagonal Saree Pallu across chest/shoulder with Gold Trim
+            const palluChest = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.12, 0.58), blackSareeMat);
+            palluChest.position.set(0, 0.54, 0);
+            palluChest.rotation.z = 0.22;
+            torsoGroup.add(palluChest);
+
+            const palluGoldTrim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.16, 0.61), goldBorderMat);
+            palluGoldTrim.position.set(-0.22, 0.54, 0);
+            palluGoldTrim.rotation.z = 0.22;
+            torsoGroup.add(palluGoldTrim);
+
+            // Flowing Trailing Pallu Cape behind her shoulder
+            const trailingPallu = new THREE.Group();
+            trailingPallu.position.set(-0.35, 0.96, 0.28);
+            const palluCloth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.35, 0.08), blackSareeMat);
+            palluCloth.position.set(0, -0.58, 0.28);
+            palluCloth.rotation.x = 0.55;
+            palluCloth.castShadow = true;
+            trailingPallu.add(palluCloth);
+
+            const palluEdge = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.1), goldBorderMat);
+            palluEdge.position.set(0, -1.16, 0.6);
+            palluEdge.rotation.x = 0.55;
+            trailingPallu.add(palluEdge);
+            torsoGroup.add(trailingPallu);
+
+            // Head Group
+            const headGroup = new THREE.Group();
+            headGroup.position.y = 1.1;
+            torsoGroup.add(headGroup);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.66, 0.64), skinMat);
+            head.position.y = 0.34;
+            head.castShadow = true;
+            headGroup.add(head);
+
+            // Forehead Bindi (visible when she catches you!)
+            const bindi = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), crimsonAccentMat);
+            bindi.position.set(0, 0.4, -0.33);
+            headGroup.add(bindi);
+
+            // Traditional Hair Bun + Jasmine Gajra
+            const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.35, 0.68), hairMat);
+            hairCap.position.y = 0.62;
+            headGroup.add(hairCap);
+
+            const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), hairMat);
+            hairBun.position.set(0, 0.45, 0.38);
+            headGroup.add(hairBun);
+
+            const gajra = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 8, 16), flowerMat);
+            gajra.position.set(0, 0.45, 0.34);
+            headGroup.add(gajra);
+
+            // Articulated Arms (Shoulder -> Elbow -> Forearm + Gold Bangles)
+            function buildAnitaArm(sideX) {
+                const shoulder = new THREE.Group();
+                shoulder.position.set(sideX, 0.92, 0);
+
+                const blouseSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 0.3), blackSareeMat);
+                blouseSleeve.position.y = -0.12;
+                blouseSleeve.castShadow = true;
+                shoulder.add(blouseSleeve);
+
+                const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.24), skinMat);
+                upperArm.position.y = -0.24;
+                upperArm.castShadow = true;
+                shoulder.add(upperArm);
+
+                const elbow = new THREE.Group();
+                elbow.position.set(0, -0.44, 0);
+                shoulder.add(elbow);
+
+                const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.42, 0.21), skinMat);
+                forearm.position.y = -0.19;
+                forearm.castShadow = true;
+                elbow.add(forearm);
+
+                const bangle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 10), goldBorderMat);
+                bangle.position.y = -0.34;
+                elbow.add(bangle);
+
+                return { shoulder, elbow };
+            }
+
+            const leftArm = buildAnitaArm(-0.64);
+            torsoGroup.add(leftArm.shoulder);
+
+            const rightArm = buildAnitaArm(0.64);
+            torsoGroup.add(rightArm.shoulder);
+
+            // Ground Contact Shadow Disc
+            const shadowDisc = new THREE.Mesh(
+                new THREE.CircleGeometry(0.9, 20),
+                new THREE.MeshBasicMaterial({ color: 0x09090b, transparent: true, opacity: 0.45 })
+            );
+            shadowDisc.rotation.x = -Math.PI / 2;
+            shadowDisc.position.y = 0.03;
+            group.add(shadowDisc);
+
+            return {
+                group,
+                bodyPivot,
+                torsoGroup,
+                headGroup,
+                skirtGroup,
+                leftArm,
+                rightArm,
+                leftLeg,
+                rightLeg,
+                trailingPallu,
+                shadowDisc
+            };
+        }
+
+        const student = createStudentCharacter();
+        scene.add(student.group);
+
+        const anita = createAnitaCharacter();
+        anita.group.position.set(0, 0, state.anitaDistance);
+        scene.add(anita.group);
+
+        // ==========================================
+        // 4B. GROUND-CONTACT FOOTSTEP DUST PARTICLES
+        // ==========================================
+        const dustParticles = [];
+        const dustGeo = new THREE.DodecahedronGeometry(0.18, 0);
+        const dustMat = new THREE.MeshBasicMaterial({ color: 0xe7e5e4, transparent: true, opacity: 0.65 });
+
+        function spawnFootstepDust(x, z) {
+            for (let i = 0; i < 3; i++) {
+                const puff = new THREE.Mesh(dustGeo, dustMat.clone());
+                puff.position.set(
+                    x + (Math.random() - 0.5) * 0.45,
+                    0.12 + Math.random() * 0.12,
+                    z + 0.15 + Math.random() * 0.25
+                );
+                const scale = 0.65 + Math.random() * 0.6;
+                puff.scale.set(scale, scale, scale);
+                scene.add(puff);
+                dustParticles.push({
+                    mesh: puff,
+                    vx: (Math.random() - 0.5) * 1.4,
+                    vy: 0.8 + Math.random() * 1.1,
+                    vz: 4.5 + Math.random() * 3.0,
+                    life: 0.34
+                });
+            }
+        }
+
+        function updateDustParticles(dt) {
+            for (let i = dustParticles.length - 1; i >= 0; i--) {
+                const p = dustParticles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    dustParticles.splice(i, 1);
+                    continue;
+                }
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.mesh.scale.multiplyScalar(1 + dt * 2.2);
+                p.mesh.material.opacity = (p.life / 0.34) * 0.55;
+            }
+        }
+
+        // ==========================================
+        // 5. ENDLESS INDIAN STREET ENVIRONMENT
+        // ==========================================
+        const CHUNK_LENGTH = 30;
+        const NUM_CHUNKS = 6;
+        const roadChunks = [];
+
+        const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+        const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.8 });
+        const curbYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+        const curbBlackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+        const laneLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+        const buildingColors = [0xfef3c7, 0xfde68a, 0xfed7aa, 0xfecaca, 0xdbeafe, 0xe9d5ff];
+
+        function createRoadChunk(zOffset) {
+            const chunk = new THREE.Group();
+            chunk.position.z = zOffset;
+
+            // Main 3-Lane Road
+            const road = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.4, CHUNK_LENGTH), asphaltMat);
+            road.position.y = -0.2;
+            road.receiveShadow = true;
+            chunk.add(road);
+
+            // Dashed Lane Dividers
+            for (let z = -CHUNK_LENGTH / 2 + 2; z < CHUNK_LENGTH / 2; z += 5) {
+                const lineL = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.4), laneLineMat);
+                lineL.rotation.x = -Math.PI / 2;
+                lineL.position.set(-LANE_WIDTH / 2, 0.01, z);
+                chunk.add(lineL);
+
+                const lineR = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.4), laneLineMat);
+                lineR.rotation.x = -Math.PI / 2;
+                lineR.position.set(LANE_WIDTH / 2, 0.01, z);
+                chunk.add(lineR);
+            }
+
+            // Striped Yellow & Black Curbs + Sidewalks
+            [-1, 1].forEach(side => {
+                const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(12, 0.7, CHUNK_LENGTH), sidewalkMat);
+                sidewalk.position.set(side * 11.7, 0.15, 0);
+                sidewalk.receiveShadow = true;
+                chunk.add(sidewalk);
+
+                const numCurbs = 10;
+                const curbLen = CHUNK_LENGTH / numCurbs;
+                for (let i = 0; i < numCurbs; i++) {
+                    const curbMat = i % 2 === 0 ? curbYellowMat : curbBlackMat;
+                    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.72, curbLen), curbMat);
+                    curb.position.set(side * 5.85, 0.16, -CHUNK_LENGTH / 2 + curbLen * (i + 0.5));
+                    chunk.add(curb);
+                }
+
+                // Vibrant Roadside Buildings & Gulmohar Trees
+                for (let b = 0; b < 2; b++) {
+                    const bZ = -CHUNK_LENGTH / 4 + b * (CHUNK_LENGTH / 2);
+                    const bHeight = 7 + Math.random() * 9;
+                    const bWidth = 6 + Math.random() * 2;
+                    const bColor = buildingColors[Math.floor(Math.random() * buildingColors.length)];
+                    const building = new THREE.Mesh(
+                        new THREE.BoxGeometry(bWidth, bHeight, 10),
+                        new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.75 })
+                    );
+                    building.position.set(side * (11.5 + bWidth / 2), bHeight / 2 + 0.3, bZ);
+                    building.castShadow = true;
+                    building.receiveShadow = true;
+                    chunk.add(building);
+
+                    // Balcony / Awning trim
+                    const awning = new THREE.Mesh(
+                        new THREE.BoxGeometry(1.2, 0.35, 8.5),
+                        new THREE.MeshStandardMaterial({ color: side === -1 ? 0xdc2626 : 0x0284c7 })
+                    );
+                    awning.position.set(side * 8.2, 3.6, bZ);
+                    chunk.add(awning);
+                }
+
+                // Roadside Tree
+                const trunk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.25, 0.35, 3.2, 8),
+                    new THREE.MeshStandardMaterial({ color: 0x78350f })
+                );
+                trunk.position.set(side * 7.2, 1.9, 0);
+                chunk.add(trunk);
+
+                const canopy = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(1.9, 1),
+                    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 })
+                );
+                canopy.position.set(side * 7.2, 4.3, 0);
+                canopy.castShadow = true;
+                chunk.add(canopy);
+            });
+
+            scene.add(chunk);
+            return chunk;
+        }
+
+        for (let i = 0; i < NUM_CHUNKS; i++) {
+            roadChunks.push(createRoadChunk(15 - i * CHUNK_LENGTH));
+        }
+
+        // ==========================================
+        // 6. OBSTACLES & COINS SPAWNER
+        // ==========================================
+        const activeObstacles = [];
+        const activeCoins = [];
+
+        // Shared Geometries & Materials for Obstacles
+        const barrierOrangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
+        const barrierWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+        const autoYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+        const autoBlackMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
+        const bannerClothMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.6 });
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 });
+        const coinGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.16, 16);
+        const coinMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.35, metalness: 0.8, roughness: 0.2 });
+
+        function createObstacleMesh(type) {
+            const group = new THREE.Group();
+
+            if (type === 'BARRIER') {
+                // Jumpable Road Barricade (Height ~1.25)
+                const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 0.3), poleMat);
+                legL.position.set(-1.1, 0.625, 0);
+                const legR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 0.3), poleMat);
+                legR.position.set(1.1, 0.625, 0);
+                group.add(legL, legR);
+
+                const board1 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.36, 0.22), barrierOrangeMat);
+                board1.position.set(0, 1.05, 0);
+                board1.castShadow = true;
+
+                const board2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.32, 0.22), barrierWhiteMat);
+                board2.position.set(0, 0.58, 0);
+                board2.castShadow = true;
+
+                group.add(board1, board2);
+            } else if (type === 'BANNER') {
+                // High Overhead Street Banner (Slide under! Clearance bottom at Y = 1.45)
+                const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.6, 8), poleMat);
+                postL.position.set(-1.35, 1.8, 0);
+                const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.6, 8), poleMat);
+                postR.position.set(1.35, 1.8, 0);
+
+                const banner = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.5, 0.25), bannerClothMat);
+                banner.position.set(0, 2.35, 0);
+                banner.castShadow = true;
+
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.2, 0.28), autoYellowMat);
+                trim.position.set(0, 1.62, 0);
+
+                group.add(postL, postR, banner, trim);
+            } else if (type === 'RICKSHAW') {
+                // Full-lane Parked Auto-Rickshaw (Must dodge left/right!)
+                const base = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 3.6), autoBlackMat);
+                base.position.set(0, 0.65, 0);
+                base.castShadow = true;
+
+                const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.35, 2.6), autoYellowMat);
+                canopy.position.set(0, 1.75, 0.35);
+                canopy.castShadow = true;
+
+                const windshield = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.75, 0.85, 0.15),
+                    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.5 })
+                );
+                windshield.position.set(0, 1.65, -0.95);
+                windshield.rotation.x = -0.25;
+
+                // Headlight
+                const light = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.22, 0.22, 0.15, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                light.rotation.x = Math.PI / 2;
+                light.position.set(0, 0.78, -1.82);
+
+                group.add(base, canopy, windshield, light);
+            }
+
+            return group;
+        }
+
+        function spawnWave(zPos) {
+            // Pick 1 or 2 lanes for obstacles, ALWAYS leaving at least 1 lane open (78% chance of 2-lane combo)
+            const laneIndices = [0, 1, 2];
+            const numObstacles = Math.random() < 0.78 ? 2 : 1;
+
+            // Shuffle lanes
+            for (let i = laneIndices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [laneIndices[i], laneIndices[j]] = [laneIndices[j], laneIndices[i]];
+            }
+
+            const types = ['BARRIER', 'BANNER', 'RICKSHAW'];
+            for (let i = 0; i < numObstacles; i++) {
+                const lane = laneIndices[i];
+                const type = types[Math.floor(Math.random() * types.length)];
+                const mesh = createObstacleMesh(type);
+                mesh.position.set(LANES[lane], 0, zPos);
+                scene.add(mesh);
+
+                activeObstacles.push({
+                    mesh,
+                    lane,
+                    type,
+                    hit: false
+                });
+            }
+
+            // Spawn a line of 3-5 collectible coins in the free lane (or arching over a barrier)
+            const freeLane = laneIndices[numObstacles];
+            const coinCount = 3 + Math.floor(Math.random() * 3);
+            for (let c = 0; c < coinCount; c++) {
+                const coin = new THREE.Mesh(coinGeo, coinMat);
+                coin.rotation.x = Math.PI / 2;
+                coin.position.set(LANES[freeLane], 1.15, zPos - c * 2.4);
+                scene.add(coin);
+                activeCoins.push(coin);
+            }
+        }
+
+        // ==========================================
+        // 7. PLAYER CONTROLS (KEYBOARD + TOUCH SWIPES)
+        // ==========================================
+        function moveLeft() {
+            if (state.mode !== 'PLAYING') return;
+            if (state.currentLane > 0) {
+                state.currentLane--;
+                state.targetX = LANES[state.currentLane];
+                sfx.playWhoosh();
+            }
+        }
+
+        function moveRight() {
+            if (state.mode !== 'PLAYING') return;
+            if (state.currentLane < 2) {
+                state.currentLane++;
+                state.targetX = LANES[state.currentLane];
+                sfx.playWhoosh();
+            }
+        }
+
+        function jump() {
+            if (state.mode !== 'PLAYING') return;
+            if (!state.isJumping) {
+                state.isJumping = true;
+                state.isSliding = false;
+                state.velocityY = JUMP_VELOCITY;
+                sfx.playJump();
+            }
+        }
+
+        function slide() {
+            if (state.mode !== 'PLAYING') return;
+            if (state.isJumping) {
+                // Fast-drop slam into slide!
+                state.velocityY = -36;
+            }
+            state.isSliding = true;
+            state.slideTimer = SLIDE_DURATION;
+            sfx.playSlide();
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (state.mode !== 'PLAYING') {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    startGame();
+                }
+                return;
+            }
+            switch (e.code) {
+                case 'ArrowLeft':
+                case 'KeyA':
+                    moveLeft();
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    moveRight();
+                    break;
+                case 'ArrowUp':
+                case 'KeyW':
+                case 'Space':
+                    e.preventDefault();
+                    jump();
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    slide();
+                    break;
+            }
+        });
+
+        // Mobile Touch Swipe Detection
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', (e) => {
+            if (state.mode !== 'PLAYING' || e.changedTouches.length === 0) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            const minSwipe = 28;
+
+            if (Math.abs(dx) < minSwipe && Math.abs(dy) < minSwipe) return;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx < 0) moveLeft();
+                else moveRight();
+            } else {
+                if (dy < 0) jump();
+                else slide();
+            }
+        }, { passive: true });
+
+        // ==========================================
+        // 8. GAME LIFECYCLE (START, UPDATE, GAME OVER)
+        // ==========================================
+        let nextSpawnZ = -45;
+
+        function startGame() {
+            sfx.init();
+
+            // Clear old obstacles & coins
+            activeObstacles.forEach(o => scene.remove(o.mesh));
+            activeObstacles.length = 0;
+            activeCoins.forEach(c => scene.remove(c));
+            activeCoins.length = 0;
+
+            // Reset state
+            state.mode = 'PLAYING';
+            state.score = 0;
+            state.coins = 0;
+            state.speed = state.baseSpeed;
+            state.currentLane = 1;
+            state.targetX = 0;
+            state.playerY = 0;
+            state.velocityY = 0;
+            state.isJumping = false;
+            state.isSliding = false;
+            state.slideTimer = 0;
+            state.anitaDistance = 2.6; // Starts right on your heels!
+            state.anitaCloseTimer = 2.8;
+            state.timeSinceCoin = 0;
+            state.cameraShake = 0;
+            state.anitaJumpY = 0;
+
+            student.group.position.set(0, 0, 0);
+            student.bodyPivot.rotation.set(0, 0, 0);
+            student.bodyPivot.scale.set(1, 1, 1);
+            student.torsoGroup.rotation.set(0, 0, 0);
+
+            anita.group.position.set(0, 0, state.anitaDistance);
+            anita.group.rotation.y = 0;
+            anita.bodyPivot.rotation.set(0, 0, 0);
+            anita.torsoGroup.rotation.set(0, 0, 0);
+
+            // Seed initial waves
+            nextSpawnZ = -42;
+            for (let i = 0; i < 6; i++) {
+                spawnWave(nextSpawnZ);
+                nextSpawnZ -= 18;
+            }
+
+            // UI transitions
+            startScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            dangerOverlay.classList.add('hidden');
+            hud.classList.remove('hidden');
+            coinDisplay.textContent = '0';
+            scoreDisplay.textContent = '000000';
+            speedDisplay.textContent = state.speed;
+        }
+
+        function triggerGameOver(reasonText) {
+            if (state.mode === 'GAMEOVER') return;
+            state.mode = 'GAMEOVER';
+            state.cameraShake = 0.55;
+            sfx.playCaught();
+
+            // Anita catches up right next to the student!
+            anita.group.position.set(student.group.position.x + 0.85, 0, 0.35);
+            anita.group.rotation.y = 0.4;
+
+            const finalScore = Math.floor(state.score);
+            if (finalScore > state.highScore) {
+                state.highScore = finalScore;
+                localStorage.setItem('anita_run_best', String(state.highScore));
+            }
+
+            hudBest.textContent = state.highScore;
+            startHighScore.textContent = state.highScore;
+            finalScoreEl.textContent = finalScore;
+            finalCoinsEl.textContent = state.coins;
+            finalBestEl.textContent = state.highScore;
+            gameoverReasonEl.textContent = reasonText;
+
+            dangerOverlay.classList.add('hidden');
+            setTimeout(() => {
+                hud.classList.add('hidden');
+                gameoverScreen.classList.remove('hidden');
+            }, 420);
+        }
+
+        // UI Button Listeners
+        document.getElementById('play-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+
+        document.getElementById('mute-btn').addEventListener('click', () => {
+            sfx.init();
+            const isMuted = sfx.toggleMute();
+            document.getElementById('icon-sound-on').classList.toggle('hidden', isMuted);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', !isMuted);
+        });
+
+        // ==========================================
+        // 9. MAIN ANIMATION & PHYSICS LOOP
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function update(dt) {
+            if (state.mode === 'START') {
+                // Idle dramatic preview animation on start screen
+                state.runCycle += dt * 13.5;
+                animateCharacters(dt, 22);
+                updateDustParticles(dt);
+                student.group.position.x = Math.sin(state.runCycle * 0.14) * 1.8;
+                anita.group.position.x = student.group.position.x;
+                anita.group.position.z = 3.4 + Math.sin(state.runCycle * 0.25) * 0.3;
+                scrollEnvironment(dt, 16);
+                return;
+            }
+
+            if (state.mode === 'GAMEOVER') {
+                // Subtle victory/scolding bounce for Anita
+                state.runCycle += dt * 7;
+                anita.leftArm.shoulder.rotation.x = Math.sin(state.runCycle) * 0.5 - 0.8;
+                anita.leftArm.elbow.rotation.x = -0.9;
+                anita.rightArm.shoulder.rotation.x = -Math.sin(state.runCycle) * 0.5 - 0.8;
+                anita.rightArm.elbow.rotation.x = -0.9;
+                anita.leftLeg.hip.rotation.x = 0;
+                anita.leftLeg.knee.rotation.x = 0;
+                anita.rightLeg.hip.rotation.x = 0;
+                anita.rightLeg.knee.rotation.x = 0;
+                updateDustParticles(dt);
+                return;
+            }
+
+            // 1. Speed & Score Progression (faster ramp-up)
+            state.speed = Math.min(state.maxSpeed, state.speed + dt * 0.68);
+            state.score += state.speed * dt * 2.5;
+            scoreDisplay.textContent = String(Math.floor(state.score)).padStart(6, '0');
+            speedDisplay.textContent = Math.round(state.speed);
+
+            // Advance running gait cycle proportional to sprint speed & trigger footstep dust/ticks
+            state.runCycle += dt * state.speed * 0.65;
+            const currentSign = Math.sign(Math.sin(state.runCycle));
+            if (currentSign !== 0 && currentSign !== state.prevCycleSign) {
+                state.prevCycleSign = currentSign;
+                if (!state.isJumping && !state.isSliding) {
+                    spawnFootstepDust(student.group.position.x + (currentSign > 0 ? -0.25 : 0.25), 0);
+                    sfx.playStep(currentSign > 0 ? 12 : -8);
+                }
+                if (state.anitaJumpY <= 0.05) {
+                    spawnFootstepDust(anita.group.position.x + (currentSign > 0 ? 0.24 : -0.24), anita.group.position.z);
+                }
+            }
+
+            // 2. Scroll Road & Spawn Waves
+            scrollEnvironment(dt, state.speed);
+            nextSpawnZ += state.speed * dt;
+            if (nextSpawnZ > -115) {
+                spawnWave(nextSpawnZ);
+                const minGap = Math.max(14.5, 21 - (state.speed - state.baseSpeed) * 0.18);
+                nextSpawnZ -= minGap + Math.random() * 5.5;
+            }
+
+            // 3. Horizontal Lane Smoothing
+            const prevX = student.group.position.x;
+            student.group.position.x = THREE.MathUtils.lerp(prevX, state.targetX, Math.min(1, dt * 15));
+            const lateralTilt = (prevX - student.group.position.x) * 0.42;
+
+            // 4. Vertical Jump & Gravity Physics
+            if (state.isJumping) {
+                state.playerY += state.velocityY * dt;
+                state.velocityY += GRAVITY * dt;
+                if (state.playerY <= 0) {
+                    state.playerY = 0;
+                    state.velocityY = 0;
+                    state.isJumping = false;
+                    spawnFootstepDust(student.group.position.x, 0);
+                }
+            }
+            student.group.position.y = state.playerY;
+            student.shadowDisc.position.y = -state.playerY + 0.03;
+            const shadowScale = Math.max(0.45, 1 - state.playerY * 0.14);
+            student.shadowDisc.scale.set(shadowScale, shadowScale, 1);
+
+            // 5. Slide Timer & Squash Pose
+            if (state.isSliding) {
+                state.slideTimer -= dt;
+                if (state.slideTimer <= 0) {
+                    state.isSliding = false;
+                }
+            }
+
+            // Apply Student Pose (Slide vs Jump vs Run)
+            if (state.isSliding) {
+                student.bodyPivot.scale.y = THREE.MathUtils.lerp(student.bodyPivot.scale.y, 0.46, dt * 20);
+                student.bodyPivot.rotation.x = THREE.MathUtils.lerp(student.bodyPivot.rotation.x, -0.62, dt * 20);
+                student.bodyPivot.rotation.z = THREE.MathUtils.lerp(student.bodyPivot.rotation.z, lateralTilt, dt * 15);
+            } else {
+                student.bodyPivot.scale.y = THREE.MathUtils.lerp(student.bodyPivot.scale.y, 1.0, dt * 20);
+                student.bodyPivot.rotation.x = THREE.MathUtils.lerp(student.bodyPivot.rotation.x, 0.12, dt * 20);
+                student.bodyPivot.rotation.z = THREE.MathUtils.lerp(student.bodyPivot.rotation.z, lateralTilt, dt * 15);
+            }
+
+            // 6. Animate Articulated Student & Anita Strides + Dust Particles
+            animateCharacters(dt, state.speed);
+            updateDustParticles(dt);
+
+            // Anita chases closer by default and surges dangerously close on stumbles or coin droughts
+            state.timeSinceCoin += dt;
+            const coinDrought = state.timeSinceCoin > 5.5;
+
+            if (state.anitaCloseTimer > 0 || coinDrought) {
+                if (state.anitaCloseTimer > 0) {
+                    state.anitaCloseTimer -= dt;
+                }
+                state.anitaDistance = THREE.MathUtils.lerp(state.anitaDistance, 2.05, dt * 5.5);
+                dangerOverlay.classList.remove('hidden');
+            } else {
+                state.anitaDistance = THREE.MathUtils.lerp(state.anitaDistance, 4.1, dt * 1.6);
+                dangerOverlay.classList.add('hidden');
+            }
+
+            // Anita also leaps dynamically when an obstacle passes near her Z position!
+            let targetAnitaJump = 0;
+            for (let i = 0; i < activeObstacles.length; i++) {
+                const obs = activeObstacles[i];
+                if (Math.abs(obs.mesh.position.x - anita.group.position.x) < 1.3 &&
+                    obs.mesh.position.z > state.anitaDistance - 3.5 &&
+                    obs.mesh.position.z < state.anitaDistance + 1.5) {
+                    targetAnitaJump = 1.65;
+                    break;
+                }
+            }
+            state.anitaJumpY = THREE.MathUtils.lerp(state.anitaJumpY, targetAnitaJump, dt * 14);
+
+            anita.group.position.x = THREE.MathUtils.lerp(anita.group.position.x, student.group.position.x, dt * 9.5);
+            anita.group.position.y = state.anitaJumpY;
+            anita.group.position.z = state.anitaDistance;
+            anita.shadowDisc.position.y = -state.anitaJumpY + 0.03;
+
+            // 7. Update & Collide Obstacles
+            const playerX = student.group.position.x;
+            for (let i = activeObstacles.length - 1; i >= 0; i--) {
+                const obs = activeObstacles[i];
+                obs.mesh.position.z += state.speed * dt;
+
+                // Remove far behind camera
+                if (obs.mesh.position.z > 16) {
+                    scene.remove(obs.mesh);
+                    activeObstacles.splice(i, 1);
+                    continue;
+                }
+
+                // Check Collision around Z = 0
+                if (!obs.hit) {
+                    const zRange = obs.type === 'RICKSHAW' ? 1.85 : 0.72;
+                    const dz = Math.abs(obs.mesh.position.z);
+                    const dx = Math.abs(obs.mesh.position.x - playerX);
+
+                    if (dz < zRange && dx < 1.02) {
+                        if (obs.type === 'BARRIER') {
+                            // Cleared if jumping high enough
+                            if (state.playerY < 1.05) {
+                                obs.hit = true;
+                                handleStumble("Tripped over a road barricade!");
+                            }
+                        } else if (obs.type === 'BANNER') {
+                            // Cleared if sliding underneath
+                            if (!state.isSliding && state.playerY > -0.1) {
+                                obs.hit = true;
+                                handleStumble("Bonked straight into the college banner!");
+                            }
+                        } else if (obs.type === 'RICKSHAW') {
+                            // Instant crash unless leaping completely over roof (impossible normally)
+                            if (state.playerY < 2.25) {
+                                obs.hit = true;
+                                triggerGameOver("Crashed into an auto-rickshaw and Anita caught you!");
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Update & Collect Coins
+            for (let i = activeCoins.length - 1; i >= 0; i--) {
+                const coin = activeCoins[i];
+                coin.position.z += state.speed * dt;
+                coin.rotation.z += dt * 4.5;
+
+                if (coin.position.z > 14) {
+                    scene.remove(coin);
+                    activeCoins.splice(i, 1);
+                    continue;
+                }
+
+                const dx = Math.abs(coin.position.x - playerX);
+                const dy = Math.abs(coin.position.y - (state.playerY + 1.1));
+                const dz = Math.abs(coin.position.z);
+
+                if (dx < 1.15 && dy < 1.35 && dz < 1.2) {
+                    state.coins++;
+                    state.score += 50;
+                    state.timeSinceCoin = 0; // Collecting a coin keeps Anita at bay!
+                    coinDisplay.textContent = state.coins;
+                    sfx.playCoin();
+                    scene.remove(coin);
+                    activeCoins.splice(i, 1);
+                }
+            }
+
+            // 9. Dynamic Camera Follow & Shake
+            const targetCamX = student.group.position.x * 0.48;
+            camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX, dt * 6);
+            camera.position.y = THREE.MathUtils.lerp(camera.position.y, 5.4 + state.playerY * 0.35, dt * 6);
+
+            if (state.cameraShake > 0) {
+                camera.position.x += (Math.random() - 0.5) * state.cameraShake;
+                camera.position.y += (Math.random() - 0.5) * state.cameraShake;
+                state.cameraShake = Math.max(0, state.cameraShake - dt * 2.2);
+            }
+            camera.lookAt(student.group.position.x * 0.35, 1.85 + state.playerY * 0.25, -8);
+        }
+
+        function handleStumble(reason) {
+            if (state.anitaCloseTimer > 0.35) {
+                // Already on your heels -> Anita grabs you!
+                triggerGameOver(reason + " Anita grabbed your collar!");
+            } else {
+                // First stumble: Anita surges right behind you!
+                state.anitaCloseTimer = 4.6;
+                state.cameraShake = 0.4;
+                state.speed = Math.max(state.baseSpeed, state.speed * 0.85);
+                sfx.playStumble();
+            }
+        }
+
+        function scrollEnvironment(dt, speed) {
+            const totalSpan = CHUNK_LENGTH * NUM_CHUNKS;
+            roadChunks.forEach(chunk => {
+                chunk.position.z += speed * dt;
+                if (chunk.position.z > CHUNK_LENGTH + 15) {
+                    chunk.position.z -= totalSpan;
+                }
+            });
+        }
+
+        function animateCharacters(dt, speed) {
+            const phase = state.runCycle;
+            const swing = Math.sin(phase);
+            const oppSwing = Math.sin(phase + Math.PI);
+            const bounce = Math.abs(Math.sin(phase)) * 0.24;
+
+            // 1. STUDENT ARTICULATED RUNNING, JUMPING & SLIDING
+            if (!state.isJumping && !state.isSliding) {
+                student.leftLeg.hip.rotation.x = swing * 1.15;
+                student.leftLeg.knee.rotation.x = Math.max(0, -swing) * 1.15 + 0.15;
+
+                student.rightLeg.hip.rotation.x = oppSwing * 1.15;
+                student.rightLeg.knee.rotation.x = Math.max(0, -oppSwing) * 1.15 + 0.15;
+
+                student.leftArm.shoulder.rotation.x = oppSwing * 1.05;
+                student.leftArm.elbow.rotation.x = -0.75 - Math.max(0, oppSwing) * 0.45;
+
+                student.rightArm.shoulder.rotation.x = swing * 1.05;
+                student.rightArm.elbow.rotation.x = -0.75 - Math.max(0, swing) * 0.45;
+
+                student.bodyPivot.position.y = bounce;
+                student.torsoGroup.rotation.x = 0.22;
+                student.torsoGroup.rotation.y = swing * 0.14;
+                student.torsoGroup.rotation.z = -swing * 0.06;
+                student.headGroup.rotation.x = -0.14 + Math.cos(phase * 2) * 0.05;
+                student.headGroup.rotation.y = -swing * 0.1;
+            } else if (state.isJumping) {
+                student.bodyPivot.position.y = 0;
+                student.leftLeg.hip.rotation.x = -0.95;
+                student.leftLeg.knee.rotation.x = 1.25;
+                student.rightLeg.hip.rotation.x = 0.55;
+                student.rightLeg.knee.rotation.x = 0.75;
+
+                student.leftArm.shoulder.rotation.x = -2.15;
+                student.leftArm.elbow.rotation.x = -0.55;
+                student.rightArm.shoulder.rotation.x = -1.85;
+                student.rightArm.elbow.rotation.x = -0.65;
+
+                student.torsoGroup.rotation.x = 0.28;
+                student.torsoGroup.rotation.y = 0;
+            } else if (state.isSliding) {
+                student.bodyPivot.position.y = 0;
+                student.leftLeg.hip.rotation.x = -1.25;
+                student.leftLeg.knee.rotation.x = 0.25;
+                student.rightLeg.hip.rotation.x = 0.35;
+                student.rightLeg.knee.rotation.x = 1.35;
+
+                student.leftArm.shoulder.rotation.x = 0.65;
+                student.leftArm.elbow.rotation.x = -0.4;
+                student.rightArm.shoulder.x = 0.65;
+                student.rightArm.elbow.rotation.x = -0.4;
+            }
+
+            // 2. ANITA ARTICULATED SPRINTING & SAREE / PALLU MOTION
+            const anitaPhase = phase * 1.08 + 0.6;
+            const aSwing = Math.sin(anitaPhase);
+            const aOppSwing = Math.sin(anitaPhase + Math.PI);
+            const aBounce = Math.abs(Math.sin(anitaPhase)) * 0.26;
+
+            anita.leftLeg.hip.rotation.x = aSwing * 1.12;
+            anita.leftLeg.knee.rotation.x = Math.max(0, -aSwing) * 1.1 + 0.12;
+
+            anita.rightLeg.hip.rotation.x = aOppSwing * 1.12;
+            anita.rightLeg.knee.rotation.x = Math.max(0, -aOppSwing) * 1.1 + 0.12;
+
+            anita.skirtGroup.rotation.x = Math.abs(aSwing) * 0.14;
+            anita.skirtGroup.rotation.z = aSwing * 0.09;
+            anita.skirtGroup.rotation.y = aSwing * 0.12;
+
+            anita.leftArm.shoulder.rotation.x = aOppSwing * 1.1;
+            anita.leftArm.elbow.rotation.x = -0.85 - Math.max(0, aOppSwing) * 0.4;
+
+            anita.rightArm.shoulder.rotation.x = aSwing * 0.85 - 0.55;
+            anita.rightArm.elbow.rotation.x = -0.95 - Math.max(0, aSwing) * 0.35;
+
+            anita.bodyPivot.position.y = aBounce;
+            anita.torsoGroup.rotation.x = 0.24;
+            anita.torsoGroup.rotation.y = aSwing * 0.16;
+            anita.torsoGroup.rotation.z = -aSwing * 0.07;
+            anita.headGroup.rotation.x = -0.15 + Math.cos(anitaPhase * 2) * 0.05;
+
+            anita.trailingPallu.rotation.x = 0.22 + Math.sin(anitaPhase * 1.6) * 0.24;
+            anita.trailingPallu.rotation.z = Math.cos(anitaPhase * 1.3) * 0.18;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            update(dt);
+            renderer.render(scene, camera);
+        }
+
+        // Responsive Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
